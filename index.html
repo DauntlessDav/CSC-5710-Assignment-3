@@ -47,6 +47,55 @@
 			init();
 			await initPhysics();
 
+
+			function addHoop() {
+				const rimHeight = 2.5;          // real hoops are 3.05, lowered here so it's easier to score
+				const rimRadius = 0.25;
+				const backboardZ = - 2.95;      // just in front of the back wall at z = -3
+
+				const hoop = new THREE.Group();
+
+				// Backboard
+				const backboard = new THREE.Mesh(
+					new THREE.BoxGeometry( 1.8, 1.05, 0.05 ),
+					new THREE.MeshLambertMaterial( { color: 0xffffff, transparent: true, opacity: 0.8 } )
+				);
+				backboard.position.set( 0, rimHeight + 0.3, backboardZ );
+				backboard.userData.physics = { mass: 0, restitution: 0.6 };
+				scene.add( backboard );
+
+				// Rim: Rapier's helper has no torus collider, so build the ring from small static boxes
+				const segments = 16;
+				const segLength = ( 2 * Math.PI * rimRadius / segments ) * 1.15; // slight overlap, no gaps
+				const rimGeometry = new THREE.BoxGeometry( 0.05, 0.05, segLength );
+				const rimMaterial = new THREE.MeshLambertMaterial( { color: 0xff5500 } );
+				const centerZ = backboardZ + 0.025 + 0.05 + rimRadius; // rim sits in front of the board
+
+				for ( let i = 0; i < segments; i ++ ) {
+
+					const angle = ( i / segments ) * Math.PI * 2;
+
+					const segment = new THREE.Mesh( rimGeometry, rimMaterial );
+					segment.position.set(
+						Math.cos( angle ) * rimRadius,
+						rimHeight,
+						centerZ + Math.sin( angle ) * rimRadius
+					);
+					segment.rotation.y = - angle;   // long side runs along the ring's tangent
+					segment.userData.physics = { mass: 0, restitution: 0.7 };
+					scene.add( segment );
+
+				}
+
+				// Net: visual only (no userData.physics, so balls pass through it)
+				const net = new THREE.Mesh(
+					new THREE.CylinderGeometry( rimRadius, rimRadius * 0.6, 0.4, 12, 4, true ),
+					new THREE.MeshBasicMaterial( { color: 0xffffff, wireframe: true } )
+				);
+				net.position.set( 0, rimHeight - 0.2, centerZ );
+				scene.add( net );
+			}
+
 			function init() {
 
 				scene = new THREE.Scene();
@@ -258,6 +307,7 @@
 
 				}
 
+				addHoop();
 				physics.addScene( scene );
 
 			}
