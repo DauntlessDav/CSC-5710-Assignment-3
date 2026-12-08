@@ -1,31 +1,31 @@
 <!DOCTYPE html>
 <html lang="en">
 	<head>
-		<title>three.js xr - marching cubes</title>
+		<title>Assignment 3</title>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-		<meta property="og:title" content="three.js xr - marching cubes">
-		<meta property="og:type" content="website">
-		<meta property="og:url" content="https://threejs.org/examples/webxr_xr_marchingcubes.html">
-		<meta property="og:image" content="https://threejs.org/examples/screenshots/webxr_xr_marchingcubes.jpg">
-        <script type="importmap">
-            {
-              "imports": {
-                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-              }
-            }
-            </script>
+		<style>
+			body { margin: 0; overflow: hidden; }
+			#info { position: absolute; top: 10px; width: 100%; text-align: center;
+					color: #fff; font-family: sans-serif; z-index: 1; pointer-events: none; }
+		</style>
+		<script type="importmap">
+		{
+			"imports": {
+				"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+				"three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+			}
+		}
+		</script>
 	</head>
 	<body>
 
 		<div id="info">
-			<a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> xr - marching cubes
+			<b>Assignment 3 - XR basketball</b><br>
+			Desktop: click to shoot, drag to look around. VR: pull the trigger to shoot.
 		</div>
 
-
 		<script type="module">
-
 			import * as THREE from 'three';
 
 			import { BoxLineGeometry } from 'three/addons/geometries/BoxLineGeometry.js';
@@ -44,50 +44,92 @@
 
 			let count = 0;
 
-			init();
-			await initPhysics();
+			// mouse compatibility
+			const raycaster = new THREE.Raycaster();
+			const pointer = new THREE.Vector2();
+			let downX = 0, downY = 0;
+
+			// hoop vars
+			const rimHeight = 2.5;
+			const rimRadius = 0.3;
+			const backboardZ = - 2.95;
+			const centerZ = backboardZ + 0.025 + 0.05 + rimRadius;
+
+			// shoot speed
+			const speed = 8;
+			const arc = 1.5;
+
+			// scoring + anim
+			const ballMatrix = new THREE.Matrix4();
+			const ballPos = new THREE.Vector3();
+			const prevY = [];
+			let score = 0;
+
+			// scoreboard
+			let scoreCtx, scoreTexture;
 
 
+			function initClickLaunch() {
+				const el = renderer.domElement;
+				el.addEventListener('pointerdown', ( e ) => { downX = e.clientX; downY = e.clientY; } );
+				el.addEventListener('pointerup', ( e ) => {
+					// ignore drags
+					if ( Math.hypot( e.clientX - downX, e.clientY - downY ) > 5 ) return;
+					launchBall( e.clientX, e.clientY );
+				});
+			}
+
+			function launchBall( clientX, clientY ) {
+				if ( ! physics || renderer.xr.isPresenting ) return;
+				pointer.set(
+					(clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1
+				);
+				raycaster.setFromCamera( pointer, camera );
+
+				const dir = raycaster.ray.direction;
+				const start = raycaster.ray.origin.clone().addScaledVector( dir, 0.5 ); // spawn
+
+				velocity.copy( dir ).multiplyScalar( speed );
+				velocity.y += arc;
+
+				physics.setMeshPosition( spheres, start, count );
+				physics.setMeshVelocity( spheres, velocity, count );
+
+				if ( ++ count === spheres.count ) count = 0;
+			}
+
+
+			// draw a physics hoop
 			function addHoop() {
-				const rimHeight = 2.5;          // real hoops are 3.05, lowered here so it's easier to score
-				const rimRadius = 0.25;
-				const backboardZ = - 2.95;      // just in front of the back wall at z = -3
-
-				const hoop = new THREE.Group();
-
 				// Backboard
 				const backboard = new THREE.Mesh(
 					new THREE.BoxGeometry( 1.8, 1.05, 0.05 ),
-					new THREE.MeshLambertMaterial( { color: 0xffffff, transparent: true, opacity: 0.8 } )
+					new THREE.MeshLambertMaterial( { color: 0xeeeeee, transparent: true } )
 				);
 				backboard.position.set( 0, rimHeight + 0.3, backboardZ );
 				backboard.userData.physics = { mass: 0, restitution: 0.6 };
 				scene.add( backboard );
 
-				// Rim: Rapier's helper has no torus collider, so build the ring from small static boxes
+				// Rim
 				const segments = 16;
-				const segLength = ( 2 * Math.PI * rimRadius / segments ) * 1.15; // slight overlap, no gaps
+				const segLength = ( 2 * Math.PI * rimRadius / segments ) * 1.15;
 				const rimGeometry = new THREE.BoxGeometry( 0.05, 0.05, segLength );
 				const rimMaterial = new THREE.MeshLambertMaterial( { color: 0xff5500 } );
-				const centerZ = backboardZ + 0.025 + 0.05 + rimRadius; // rim sits in front of the board
 
 				for ( let i = 0; i < segments; i ++ ) {
-
 					const angle = ( i / segments ) * Math.PI * 2;
-
 					const segment = new THREE.Mesh( rimGeometry, rimMaterial );
 					segment.position.set(
 						Math.cos( angle ) * rimRadius,
 						rimHeight,
 						centerZ + Math.sin( angle ) * rimRadius
 					);
-					segment.rotation.y = - angle;   // long side runs along the ring's tangent
+					segment.rotation.y = - angle;
 					segment.userData.physics = { mass: 0, restitution: 0.7 };
 					scene.add( segment );
-
 				}
 
-				// Net: visual only (no userData.physics, so balls pass through it)
+				// Net
 				const net = new THREE.Mesh(
 					new THREE.CylinderGeometry( rimRadius, rimRadius * 0.6, 0.4, 12, 4, true ),
 					new THREE.MeshBasicMaterial( { color: 0xffffff, wireframe: true } )
@@ -95,6 +137,113 @@
 				net.position.set( 0, rimHeight - 0.2, centerZ );
 				scene.add( net );
 			}
+
+
+			function checkScore() {
+				if ( !spheres ) return;
+				for ( let i = 0; i < spheres.count; i ++ ) {
+					spheres.getMatrixAt( i, ballMatrix );
+					ballPos.setFromMatrixPosition( ballMatrix );
+					const prev = prevY[ i ];
+
+					if ( prev !== undefined && prev > rimHeight && ballPos.y <= rimHeight ) {
+						// Passed through the middle of the ring, not around the outside
+						if ( Math.hypot( ballPos.x, ballPos.z - centerZ ) < rimRadius - 0.05 ) {
+							score ++;
+							console.log( 'Score:', score );
+							drawScore();
+						}
+					}
+					prevY[ i ] = ballPos.y;
+				}
+			}
+
+			function addScoreboard() {
+				const canvas = document.createElement( 'canvas' );
+				canvas.width = 512;
+				canvas.height = 256;
+				scoreCtx = canvas.getContext( '2d' );
+
+				scoreTexture = new THREE.CanvasTexture( canvas );
+				scoreTexture.colorSpace = THREE.SRGBColorSpace;
+
+				const sign = new THREE.Mesh(
+					new THREE.PlaneGeometry( 1.4, 0.7 ),
+					new THREE.MeshBasicMaterial( { map: scoreTexture } )
+				);
+				sign.position.set( 0, 3.9, - 2.95 );
+				scene.add( sign );
+
+				drawScore();
+			}
+
+			function drawScore() {
+				const w = 512, h = 256;
+
+				scoreCtx.fillStyle = '#000000';
+				scoreCtx.fillRect( 0, 0, w, h );
+
+				scoreCtx.strokeStyle = '#ff0000';
+				scoreCtx.lineWidth = 8;
+				scoreCtx.strokeRect( 8, 8, w - 16, h - 16 );
+
+				scoreCtx.fillStyle = '#ff0000';
+				scoreCtx.textAlign = 'center';
+				scoreCtx.textBaseline = 'middle';
+
+				scoreCtx.font = 'bold 48px monospace';
+				scoreCtx.fillText( 'SCORE', w / 2, 70 );
+
+				scoreCtx.font = 'bold 120px monospace';
+				scoreCtx.fillText( String( score ), w / 2, 160 );
+
+				scoreTexture.needsUpdate = true;
+			}
+
+
+			// add orange floor
+			function addCourt() {
+				const court = new THREE.Mesh(
+					new THREE.PlaneGeometry( 6, 6 ),
+					new THREE.MeshLambertMaterial( { color: 0xd2691e } )
+				);
+				court.rotation.x = - Math.PI / 2;
+				court.position.y = 0.002;
+				scene.add( court );
+			}
+		
+
+			// in world instructions for vr
+			function addInstructions() {
+				const canvas = document.createElement( 'canvas' );
+				canvas.width = 1024;
+				canvas.height = 350;
+				const ctx = canvas.getContext( '2d' );
+				ctx.fillStyle = '#000000';
+				ctx.fillRect( 0, 0, 1024, 512 );
+				ctx.fillStyle = '#ffffff';
+				ctx.textAlign = 'center';
+				ctx.font = '52px sans-serif';
+				ctx.fillText( 'Pull trigger or click to shoot', 512, 150 );
+				ctx.fillText( 'Score by getting the ball through the rim', 512, 250 );
+				const texture = new THREE.CanvasTexture( canvas );
+				texture.colorSpace = THREE.SRGBColorSpace;
+				const panel = new THREE.Mesh(
+					new THREE.PlaneGeometry( 1.6, 0.6 ),
+					new THREE.MeshBasicMaterial( { map: texture } )
+				);
+				panel.position.set( - 2.9, 1.8, 0 );
+				panel.rotation.y = Math.PI / 2;
+				scene.add( panel );
+			}
+
+
+			init();
+			addInstructions();
+			addCourt();
+			addScoreboard();
+			await initPhysics();
+			initClickLaunch();
 
 			function init() {
 
@@ -287,9 +436,9 @@
 				const geometry = new THREE.IcosahedronGeometry( 0.08, 3 );
 				const material = new THREE.MeshLambertMaterial();
 
-				spheres = new THREE.InstancedMesh( geometry, material, 800 );
+				spheres = new THREE.InstancedMesh( geometry, material, 30 );
 				spheres.instanceMatrix.setUsage( THREE.DynamicDrawUsage ); // will be updated every frame
-				spheres.userData.physics = { mass: 1, restitution: 1.1 };
+				spheres.userData.physics = { mass: 1, restitution: 0.7 };
 				scene.add( spheres );
 
 				const matrix = new THREE.Matrix4();
@@ -317,18 +466,15 @@
 			function handleController( controller ) {
 
 				if ( controller.userData.isSelecting ) {
-
+					controller.userData.isSelecting = false; // prevent rapid fire
 					physics.setMeshPosition( spheres, controller.position, count );
 
-					velocity.x = ( Math.random() - 0.5 ) * 2;
-					velocity.y = ( Math.random() - 0.5 ) * 2;
-					velocity.z = ( Math.random() - 9 );
+					velocity.set( ( Math.random() - 0.5 ) * 0.3, ( Math.random() - 0.5 ) * 0.3, - speed );
 					velocity.applyQuaternion( controller.quaternion );
+					velocity.y += arc;
 
 					physics.setMeshVelocity( spheres, velocity, count );
-
 					if ( ++ count === spheres.count ) count = 0;
-
 				}
 
 			}
@@ -337,6 +483,8 @@
 
 				handleController( controller1 );
 				handleController( controller2 );
+
+				checkScore();
 
 				renderer.render( scene, camera );
 

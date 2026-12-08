@@ -1,0 +1,20 @@
+Assignment 3 - XR Basketball
+David Abrams
+
+Link: https://dauntlessdav.github.io/CSC-5710-Assignment-3/
+
+This demo was adapted from the ballshooter example: https://threejs.org/examples/webxr_xr_ballshooter.html
+
+I extended the ballshooter demo to include a basketball court theme with a working scoreboard. The goal is to shoot a ball into the basketball hoop. There is no end state, it just keeps track of how many goals scored.
+
+Controls for pc:
+- click to launch ball
+- right click to move camera
+- scroll to zoom into scene
+
+Controls for VR:
+- trigger to launch ball
+
+Known issues:
+- Sometimes the a scored ball doesnt get counted
+- balls dissapear sometimes
