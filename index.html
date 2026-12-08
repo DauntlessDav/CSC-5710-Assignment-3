@@ -469,7 +469,7 @@
 					controller.userData.isSelecting = false; // prevent rapid fire
 					physics.setMeshPosition( spheres, controller.position, count );
 
-					velocity.set( ( Math.random() - 0.5 ) * 0.3, ( Math.random() - 0.5 ) * 0.3, - speed );
+					velocity.set( ( Math.random() - 0.5 ) * 0.3, ( Math.random() - 0.5 ) * 0.3, - speed / 2 );
 					velocity.applyQuaternion( controller.quaternion );
 					velocity.y += arc;
 
